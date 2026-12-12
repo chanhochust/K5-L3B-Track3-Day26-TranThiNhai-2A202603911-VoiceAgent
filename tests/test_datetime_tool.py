@@ -148,3 +148,10 @@ def test_system_prompt_routes_between_tools(base_env):
     assert SEARCH_KNOWLEDGE in prompt
     assert GET_DATETIME in prompt
     assert "add_days" in prompt  # hướng dẫn tính hạn chót bằng tool, không tự cộng ngày
+
+
+def test_system_prompt_forbids_reusing_old_time(base_env):
+    # Lỗi B2 (phiên 0d25faed): LLM dùng lại giờ của lượt trước nên đọc lệch 1 phút.
+    prompt = build_system_prompt(load_config(base_env))
+    assert "MỖI LẦN" in prompt
+    assert "KHÔNG dùng lại kết quả get_datetime cũ" in prompt

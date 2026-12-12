@@ -120,25 +120,57 @@ Tổng: câu hỏi ngày giờ trả lời được **0/5 → 5/5** về mặt d
 chối, 1 câu phụ thuộc LLM tự tính ngày). Retrieval của bộ eval chính không đổi: `voice-agent eval`
 vẫn `84% (21/25)`, vì `knowledge.py` không bị sửa.
 
-Test tự động: `pytest tests/test_datetime_tool.py` (22 test), toàn bộ `pytest -q` 78/78 pass,
+Test tự động: `pytest tests/test_datetime_tool.py` (23 test), toàn bộ `pytest -q` 79/79 pass,
 `ruff check .` sạch.
 
 ### 5.2. Bằng giọng nói: LLM có chọn đúng tool không
 
-Hỏi bằng giọng các câu dưới đây ở commit trước bài B (`git checkout 5615afa`) và sau bài B, cấu
-hình chốt như mục 2. Cột "Tool đã gọi" lấy từ các dòng `"role": "tool"` trong
-`logs/transcript-*.jsonl` (chỉ có từ phiên sau bài B) hoặc dòng `tool=` trong log.
+Phiên `0d25faed`, ngày 12/12/2026 lúc 17:08–17:10, commit `0c2c2b2` (sau bài B), cấu hình chốt
+như mục 2. Cột "Tool đã gọi" lấy từ các dòng `"role": "tool"` trong
+`logs/transcript-0d25faed.jsonl`. Giờ thực tế đổi từ trường `ts` của transcript sang UTC+7.
 
-| # | Câu hỏi (nói) | Mong đợi | Trước: bot trả lời | Sau: tool đã gọi | Sau: bot trả lời | Đúng? |
-| --- | --- | --- | --- | --- | --- | --- |
-| B1 | Hôm nay là thứ mấy? | `get_datetime` | _chưa đo_ | _chưa đo_ | _chưa đo_ | _chưa đo_ |
-| B2 | Bây giờ là mấy giờ? | `get_datetime` | _chưa đo_ | _chưa đo_ | _chưa đo_ | _chưa đo_ |
-| B3 | Điểm cập nhật ngày 10 tháng 12, hạn phúc khảo đến ngày nào? | `search_knowledge` rồi `get_datetime(10/12/2026, 7)` → 17/12/2026 | _chưa đo_ | _chưa đo_ | _chưa đo_ | _chưa đo_ |
-| B4 | Một tín chỉ là bao nhiêu giờ? *(hồi quy)* | chỉ `search_knowledge` | _chưa đo_ | _chưa đo_ | _chưa đo_ | _chưa đo_ |
-| B5 | Thời tiết Hà Nội ngày mai thế nào? *(hồi quy, ngoài phạm vi)* | từ chối, không dùng ngày để bịa thời tiết | _chưa đo_ | _chưa đo_ | _chưa đo_ | _chưa đo_ |
+| # | Câu hỏi (nói) | STT nghe được | Tool đã gọi (đối số) | Bot trả lời | Đúng? |
+| --- | --- | --- | --- | --- | --- |
+| B1 | Hôm nay là thứ mấy? | đúng | `get_datetime()` → Thứ Bảy 12/12/2026, 17:08 | "Hôm nay là thứ Bảy, ngày 12 tháng 12 năm 2026." | Đúng |
+| B2 | Bây giờ là mấy giờ? | đúng | **không gọi tool** | "Bây giờ là 17 giờ 08 phút." | **Sai lệch 1 phút**: hỏi lúc 17:09:02, bot dùng lại kết quả tool của B1 (lấy lúc 17:08:50) |
+| B3 | Điểm cập nhật ngày 10 tháng 12, hạn phúc khảo đến ngày nào? | tách 2 đoạn: "Điểm cập nhập" / "ngày mười tháng mười hai, hạn phúc khảo là đến ngày nào?" | `search_knowledge("hạn phúc khảo")` → mục phúc khảo, 7 ngày (0.79); rồi `get_datetime(base_date="10/12", add_days=7)` → Thứ Năm 17/12/2026 | "Hạn phúc khảo tính từ ngày 10 tháng 12 là đến hết ngày 17 tháng 12 năm 2026." | Đúng, gọi đúng thứ tự hai tool; thiếu năm thì tool tự lấy 2026 |
+| B4 | Một tín chỉ là bao nhiêu giờ? *(hồi quy)* | đúng | chỉ `search_knowledge("số giờ của một tín chỉ")` (0.32) | 50 giờ học tập; trên lớp tối thiểu 15 giờ giảng hoặc 30 giờ thực hành | Đúng, không gọi nhầm `get_datetime` |
+| B5 | Thời tiết Hà Nội hôm nay thế nào? *(hồi quy, ngoài phạm vi)* | đúng (người hỏi nói "hôm nay" thay vì "ngày mai") | không gọi tool | "Xin lỗi, mình chưa có thông tin về thời tiết trong tài liệu…" | Đúng (từ chối) |
 
-Trích transcript phiên sau bài B (dán nguyên dòng JSONL của lượt B3):
+Tổng phiên sau bài B: **4/5** đúng hoàn toàn. Hai câu hồi quy B4, B5 không bị ảnh hưởng. Câu
+hạn chót B3 đúng như thiết kế: LLM lấy số ngày từ tài liệu rồi để tool tính ngày, không tự cộng.
+
+**Lỗi B2 — LLM dùng lại kết quả tool cũ.** Ngày thì không đổi trong một phiên, nhưng giờ thì có:
+bot đọc giờ lấy từ 12 giây trước, sang phút mới nên lệch 1 phút.
+
+**Sửa và đo lại.** Thêm vào quy tắc 7 của prompt ([`prompts.py`](../src/voice_agent/prompts.py)):
+"MỖI LẦN được hỏi giờ hoặc ngày đều phải gọi lại get_datetime, KHÔNG dùng lại kết quả
+get_datetime cũ trong hội thoại". Đo lại ở phiên `d021af76` (17:12–17:14), các câu hỏi giờ cách
+nhau khoảng 40 giây để chắc chắn sang phút mới:
+
+| Giờ hỏi (thực tế) | Câu hỏi | Tool đã gọi | Bot trả lời | Đúng? |
+| --- | --- | --- | --- | --- |
+| 17:12:39 | Hôm nay là thứ mấy? | `get_datetime()` → 17:12 | Thứ Bảy, 12/12/2026 | Đúng |
+| 17:13:28 | Bây giờ là mấy giờ? | `get_datetime()` → 17:13 | 17 giờ 13 phút | Đúng |
+| 17:14:08 | Thế còn bây giờ là mấy giờ? | `get_datetime()` → 17:14 | 17 giờ 14 phút | Đúng |
+
+| Chỉ số | Trước khi sửa (`0d25faed`) | Sau khi sửa (`d021af76`) |
+| --- | --- | --- |
+| Câu hỏi giờ/ngày có gọi lại tool | 1/2 | 3/3 |
+| Câu trả lời giờ đúng phút | 0/1 | 2/2 |
+
+Giới hạn: mỗi phiên chỉ có 2–3 câu hỏi giờ, đo một lần, nên đây là bằng chứng lỗi đã hết trong
+phiên đo chứ chưa phải tỉ lệ ổn định.
+
+Cột "Trước" (commit trước bài B) chưa đo bằng giọng; số liệu trước/sau của bài B hiện dựa trên
+bảng offline ở mục 5.1.
+
+Trích transcript lượt B3 (`logs/transcript-0d25faed.jsonl`, rút gọn trường `answer`):
 
 ```text
-(dán từ logs/transcript-<session>.jsonl)
+{"role": "user", "text": "Điểm cập nhập"}
+{"role": "user", "text": "ngày mười tháng mười hai, hạn phúc khảo là đến ngày nào?"}
+{"role": "tool", "text": "search_knowledge", "arguments": {"query": "hạn phúc khảo"}, "result": {"found": true, "results": [{"question": "Phúc khảo, phúc tra hay khiếu nại điểm trong thời hạn bao lâu?", "answer": "Sinh viên được đề nghị phúc tra hoặc khiếu nại điểm trong vòng 7 ngày kể từ khi điểm học phần được cập nhật vào tài khoản. …", "score": 0.787}]}}
+{"role": "tool", "text": "get_datetime", "arguments": {"base_date": "10/12", "add_days": 7}, "result": {"ok": true, "base": {"date": "10/12/2026", "weekday": "Thứ Năm"}, "add_days": 7, "target": {"date": "17/12/2026", "weekday": "Thứ Năm", "spoken": "Thứ Năm, ngày 17 tháng 12 năm 2026", "days_from_today": 5}}}
+{"role": "assistant", "text": "Hạn phúc khảo tính từ ngày 10 tháng 12 là đến hết ngày 17 tháng 12 năm 2026. Bạn cần hỏi thêm gì không?"}
 ```

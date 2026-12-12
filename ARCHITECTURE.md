@@ -146,6 +146,10 @@ tiếp theo là thử model nhanh hơn có gọi tool ổn định, hoặc làm 
 - **Đăng ký:** [`bot.py`](src/voice_agent/bot.py) đăng ký cả hai tool vào LLM và `ToolsSchema`.
   Mỗi lượt gọi tool được ghi vào transcript với `role: "tool"`, `arguments`, `result` qua callback
   `on_call`, để kiểm chứng LLM chọn đúng tool.
+- **Kết quả đo bằng giọng** (`docs/EVALUATION.md` mục 5.2): phiên `0d25faed` đúng 4/5, gọi đúng
+  thứ tự `search_knowledge` → `get_datetime` cho câu hạn phúc khảo. Lỗi duy nhất: câu hỏi giờ thứ
+  hai không gọi lại tool, đọc giờ cũ lệch 1 phút. Đã thêm vào prompt quy tắc 7 "mỗi lần hỏi giờ
+  phải gọi lại `get_datetime`"; đo lại ở phiên `d021af76`: 3/3 lần hỏi đều gọi tool, giờ đúng.
 - **Test:** [`tests/test_datetime_tool.py`](tests/test_datetime_tool.py) — giờ VN so với UTC (kể
   cả qua năm mới), cộng/trừ ngày, các định dạng ngày, đầu vào sai, schema, đăng ký cả hai tool,
   handler với đối số rỗng, callback ghi transcript, và prompt có hướng dẫn phân vai hai tool.
