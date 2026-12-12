@@ -68,6 +68,8 @@ class AgentConfig:
 
     vad_stop_secs: float = 0.2
     vad_confidence: float = 0.7
+    # Smart-turn chờ tối đa bao nhiêu giây im lặng khi nó cho rằng người dùng chưa nói xong.
+    smart_turn_stop_secs: float = 3.0
     allow_interruptions: bool = True
 
     api_keys: Mapping[str, str] = field(default_factory=dict, repr=False)
@@ -96,6 +98,7 @@ class AgentConfig:
         _check_range(errors, "TTS_SPEED", self.tts_speed, 0.25, 1.5)
         _check_range(errors, "VAD_STOP_SECS", self.vad_stop_secs, 0.1, 3.0)
         _check_range(errors, "VAD_CONFIDENCE", self.vad_confidence, 0.0, 1.0)
+        _check_range(errors, "SMART_TURN_STOP_SECS", self.smart_turn_stop_secs, 0.3, 10.0)
         _check_range(errors, "KB_TOP_K", self.kb_top_k, 1, 20)
         _check_range(errors, "KB_MIN_SCORE", self.kb_min_score, 0.0, 1.0)
 
@@ -126,6 +129,7 @@ class AgentConfig:
             "tts": f"{self.tts_provider}:{self.model_for('tts') or 'default'} "
             f"voice={self.tts_voice} speed={self.tts_speed}",
             "vad": f"stop_secs={self.vad_stop_secs}, confidence={self.vad_confidence}",
+            "smart turn": f"stop_secs={self.smart_turn_stop_secs}",
             "interruptions": str(self.allow_interruptions),
             **{
                 API_KEY_ENV[p]: mask_secret(self.api_key(p))
@@ -173,6 +177,9 @@ def load_config(env: Mapping[str, str] | None = None) -> AgentConfig:
         tts_instructions=get("TTS_INSTRUCTIONS"),
         vad_stop_secs=_parse(errors, "VAD_STOP_SECS", get("VAD_STOP_SECS", "0.2"), float),
         vad_confidence=_parse(errors, "VAD_CONFIDENCE", get("VAD_CONFIDENCE", "0.7"), float),
+        smart_turn_stop_secs=_parse(
+            errors, "SMART_TURN_STOP_SECS", get("SMART_TURN_STOP_SECS", "3.0"), float
+        ),
         allow_interruptions=_parse_bool(errors, "ALLOW_INTERRUPTIONS", get("ALLOW_INTERRUPTIONS")),
         api_keys={p: get(name) for p, name in API_KEY_ENV.items()},
     )

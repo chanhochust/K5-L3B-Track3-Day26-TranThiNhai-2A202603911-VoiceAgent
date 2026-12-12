@@ -98,6 +98,19 @@ def build_tts(cfg: AgentConfig):
     raise ValueError(f"TTS provider không hỗ trợ: {cfg.tts_provider}")
 
 
+def build_turn_strategies(cfg: AgentConfig):
+    """Chiến lược kết thúc lượt nói: smart-turn (mặc định của Pipecat) với thời gian chờ tối đa
+    lấy từ SMART_TURN_STOP_SECS. Khi smart-turn đoán người dùng chưa nói xong, bot chờ tối đa
+    chừng ấy giây im lặng rồi mới trả lời."""
+    from pipecat.audio.turn.smart_turn.base_smart_turn import SmartTurnParams
+    from pipecat.audio.turn.smart_turn.local_smart_turn_v3 import LocalSmartTurnAnalyzerV3
+    from pipecat.turns.user_stop import TurnAnalyzerUserTurnStopStrategy
+    from pipecat.turns.user_turn_strategies import UserTurnStrategies
+
+    analyzer = LocalSmartTurnAnalyzerV3(params=SmartTurnParams(stop_secs=cfg.smart_turn_stop_secs))
+    return UserTurnStrategies(stop=[TurnAnalyzerUserTurnStopStrategy(turn_analyzer=analyzer)])
+
+
 def build_vad(cfg: AgentConfig):
     from pipecat.audio.vad.silero import SileroVADAnalyzer
     from pipecat.audio.vad.vad_analyzer import VADParams

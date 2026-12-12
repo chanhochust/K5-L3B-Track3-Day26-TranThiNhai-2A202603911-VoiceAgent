@@ -10,7 +10,7 @@ import pytest
 
 from voice_agent.config import load_config
 from voice_agent.prompts import build_system_prompt
-from voice_agent.services import build_llm, build_stt, build_tts, build_vad
+from voice_agent.services import build_llm, build_stt, build_tts, build_turn_strategies, build_vad
 from voice_agent.tools import SEARCH_KNOWLEDGE, knowledge_tool_schema, make_knowledge_handler
 
 
@@ -49,6 +49,15 @@ def test_service_factory(base_env, overrides, stt_cls, llm_cls, tts_cls):
     assert type(build_llm(cfg, build_system_prompt(cfg))).__name__ == llm_cls
     assert type(build_tts(cfg)).__name__ == tts_cls
     assert build_vad(cfg) is not None
+
+
+@pytest.mark.parametrize(("raw", "expected"), [(None, 3.0), ("1.0", 1.0)])
+def test_smart_turn_stop_secs_reaches_analyzer(base_env, raw, expected):
+    env = base_env if raw is None else {**base_env, "SMART_TURN_STOP_SECS": raw}
+    strategies = build_turn_strategies(load_config(env))
+    (stop,) = strategies.stop
+    assert type(stop).__name__ == "TurnAnalyzerUserTurnStopStrategy"
+    assert stop._turn_analyzer._params.stop_secs == expected
 
 
 def test_openai_compatible_base_url(base_env):

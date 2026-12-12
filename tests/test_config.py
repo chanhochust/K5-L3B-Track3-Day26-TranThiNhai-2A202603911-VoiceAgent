@@ -32,6 +32,7 @@ def test_placeholder_key_counts_as_missing(base_env):
         ("TTS_SPEED", "0"),
         ("VAD_STOP_SECS", "10"),
         ("VAD_CONFIDENCE", "1.5"),
+        ("SMART_TURN_STOP_SECS", "0"),
         ("LLM_PROVIDER", "unknown"),
         ("STT_PROVIDER", "whisper-local"),
     ],
