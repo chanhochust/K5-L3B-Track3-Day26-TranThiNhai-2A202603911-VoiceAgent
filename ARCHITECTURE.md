@@ -12,10 +12,11 @@ TTS và nơi ghi transcript. Sửa sơ đồ nếu bạn thay đổi pipeline.
 
 ```text
 Mic ─► WebRTC ─► Silero VAD ─► Smart-turn v3 ─► Deepgram STT ─► LLM (OpenRouter) ◄──► search_knowledge
-        (SmallWebRTC,   (stop 0.2s)   (chờ tối đa 1.0s)   (nova-3, vi)     gpt-4.1-mini       (knowledge/faq.md)
-         localhost:7860)                                                    │
+        (SmallWebRTC,   (stop 0.2s)   (chờ tối đa 1.0s)   (nova-3, vi)     gpt-4.1-mini  │    (knowledge/faq.md)
+         localhost:7860)                                                    │          └─► get_datetime
+                                                                            │              (giờ VN, UTC+7)
 Loa ◄── WebRTC ◄────────────────────────── Cartesia TTS (sonic-3.6, vi) ◄───┘
-                                     └─► logs/transcript-<session>.jsonl (lượt user/assistant)
+                                     └─► logs/transcript-<session>.jsonl (lượt user/assistant/tool)
 ```
 
 - **Domain:** Quy chế đào tạo đại học của Đại học Bách khoa Hà Nội (bản 2025), Chương I và
@@ -47,6 +48,11 @@ Loa ◄── WebRTC ◄──────────────────�
   chào hỏi và cảm ơn thì trả lời tự nhiên không cần tool; câu mơ hồ thì hỏi lại một câu ngắn.
 - **Khi nào gọi tool:** mọi câu hỏi về quy chế. Tool tìm theo từ khoá (bỏ dấu, unigram và
   bigram, trọng số IDF, heading nặng hơn câu trả lời) và trả tối đa 3 mục có điểm ≥ 0.2.
+- **Tool thứ hai `get_datetime`** (bài nâng cao B, [`tools.py`](src/voice_agent/tools.py)):
+  trả ngày giờ hiện tại ở Việt Nam, hoặc tính `base_date + add_days`. Prompt quy tắc 7–9 phân
+  vai: câu hỏi ngày/giờ gọi `get_datetime`; câu hỏi hạn chót theo quy chế gọi `search_knowledge`
+  lấy số ngày rồi gọi `get_datetime` để tính ngày cụ thể; `get_datetime` không thay thế được
+  thông tin ngoài tài liệu (thời tiết, giá cả, lịch thi), những câu đó vẫn phải từ chối.
 - **Xử lý `found=false`:** prompt buộc LLM nói "Xin lỗi, mình chưa có thông tin này trong tài
   liệu" rồi gợi ý hỏi chủ đề khác. Đã kiểm tra bằng giọng: câu "Ký túc xá nằm ở đâu?" bị từ chối
   đúng ở cả 4 lần đo với `gpt-4.1-mini`.
@@ -121,3 +127,25 @@ tiếp theo là thử model nhanh hơn có gọi tool ổn định, hoặc làm 
 - **Phần cứng và mạng khi đo latency:** laptop Windows 11, CPU AMD Ryzen 5 5600H, RAM 8 GB, trình
   duyệt trên cùng máy (`localhost`), kết nối Internet cá nhân (không đo băng thông). Các
   lần đo CP4 thực hiện ngày 12/12/2026 trong khoảng 16:00–16:15.
+
+## 7. Bài nâng cao B — tool thứ hai `get_datetime`
+
+- **Vấn đề:** LLM không biết hôm nay là ngày nào, và hay cộng ngày sai. Trước khi có tool, câu
+  "hôm nay thứ mấy" ra `found=false` và bị từ chối; câu "điểm cập nhật 10/12 thì hạn phúc khảo
+  ngày nào" chỉ tìm được mục "7 ngày", còn ngày cụ thể do LLM tự tính (xem `docs/EVALUATION.md`
+  mục 5).
+- **Thiết kế:** logic thuần Python `get_datetime(base_date, add_days, now)` để test với đồng hồ
+  cố định; adapter Pipecat mỏng `datetime_tool_schema()` + `make_datetime_handler()`. Không tham
+  số bắt buộc. Múi giờ cố định UTC+7 (Việt Nam không có giờ mùa hè, không cần gói `tzdata` trên
+  Windows). Nhận ngày `DD/MM/YYYY`, `DD-MM-YYYY`, `YYYY-MM-DD`, hoặc `DD/MM` (lấy năm hiện tại).
+  Đầu vào sai trả `ok=false` kèm `reason`, không ném lỗi, để LLM hỏi lại người dùng. `add_days`
+  giới hạn ±3650.
+- **Kết quả trả cho LLM:** `now` (ngày, thứ, giờ, câu đọc sẵn `spoken`), và khi có phép tính thì
+  `base`, `target` (ngày, thứ, `days_from_today`). Trường `spoken` viết sẵn "Thứ Năm, ngày 17
+  tháng 12 năm 2026" để TTS đọc tự nhiên, LLM không phải tự chuyển định dạng.
+- **Đăng ký:** [`bot.py`](src/voice_agent/bot.py) đăng ký cả hai tool vào LLM và `ToolsSchema`.
+  Mỗi lượt gọi tool được ghi vào transcript với `role: "tool"`, `arguments`, `result` qua callback
+  `on_call`, để kiểm chứng LLM chọn đúng tool.
+- **Test:** [`tests/test_datetime_tool.py`](tests/test_datetime_tool.py) — giờ VN so với UTC (kể
+  cả qua năm mới), cộng/trừ ngày, các định dạng ngày, đầu vào sai, schema, đăng ký cả hai tool,
+  handler với đối số rỗng, callback ghi transcript, và prompt có hướng dẫn phân vai hai tool.

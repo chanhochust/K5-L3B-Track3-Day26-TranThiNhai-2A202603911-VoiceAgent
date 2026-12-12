@@ -99,3 +99,46 @@ thi lại, thêm "bảo lưu kết quả" lên đầu heading mục nghỉ tạm
 Lỗi nhỏ khác: câu 8 bỏ ý "đi học đủ được cộng 1 điểm" và dùng từ "điểm chuyên cần" thay cho
 "điểm quá trình" vì heading của mục dùng từ "chuyên cần" — nên đổi heading cho khớp thuật ngữ
 của quy chế.
+
+## 5. Bài nâng cao B — tool `get_datetime`
+
+### 5.1. Offline: trước và sau (đo ngày 12/12/2026)
+
+**Trước** (chỉ có `search_knowledge`): chạy `kb.search(q, top_k=1, min_score=0.2)` trên
+`knowledge/faq.md` với các câu hỏi về ngày giờ. **Sau**: chạy `get_datetime(...)` với đối số
+mà prompt hướng dẫn LLM truyền.
+
+| Câu hỏi | Trước: `search_knowledge` | Sau: `get_datetime` |
+| --- | --- | --- |
+| Hôm nay là thứ mấy? | `found=false` → phải từ chối | `now.weekday` = Thứ Bảy |
+| Bây giờ là mấy giờ? | `found=false` → phải từ chối | `now.time`, ví dụ 14:05 |
+| Hôm nay ngày bao nhiêu? | `found=false` → phải từ chối | `now.date` = 12/12/2026 |
+| Còn bao nhiêu ngày nữa là hết năm? | `found=false` → phải từ chối | `base_date=31/12/2026` → `target.days_from_today` = 19 |
+| Điểm cập nhật ngày 10/12 thì hạn phúc khảo đến ngày nào? | Ra mục phúc khảo (0.31), chỉ có "7 ngày"; ngày cụ thể do LLM tự cộng | `search_knowledge` lấy 7 ngày, rồi `base_date=10/12/2026, add_days=7` → Thứ Năm, 17/12/2026 |
+
+Tổng: câu hỏi ngày giờ trả lời được **0/5 → 5/5** về mặt dữ liệu (4 câu trước đây chỉ có thể từ
+chối, 1 câu phụ thuộc LLM tự tính ngày). Retrieval của bộ eval chính không đổi: `voice-agent eval`
+vẫn `84% (21/25)`, vì `knowledge.py` không bị sửa.
+
+Test tự động: `pytest tests/test_datetime_tool.py` (22 test), toàn bộ `pytest -q` 78/78 pass,
+`ruff check .` sạch.
+
+### 5.2. Bằng giọng nói: LLM có chọn đúng tool không
+
+Hỏi bằng giọng các câu dưới đây ở commit trước bài B (`git checkout 5615afa`) và sau bài B, cấu
+hình chốt như mục 2. Cột "Tool đã gọi" lấy từ các dòng `"role": "tool"` trong
+`logs/transcript-*.jsonl` (chỉ có từ phiên sau bài B) hoặc dòng `tool=` trong log.
+
+| # | Câu hỏi (nói) | Mong đợi | Trước: bot trả lời | Sau: tool đã gọi | Sau: bot trả lời | Đúng? |
+| --- | --- | --- | --- | --- | --- | --- |
+| B1 | Hôm nay là thứ mấy? | `get_datetime` | _chưa đo_ | _chưa đo_ | _chưa đo_ | _chưa đo_ |
+| B2 | Bây giờ là mấy giờ? | `get_datetime` | _chưa đo_ | _chưa đo_ | _chưa đo_ | _chưa đo_ |
+| B3 | Điểm cập nhật ngày 10 tháng 12, hạn phúc khảo đến ngày nào? | `search_knowledge` rồi `get_datetime(10/12/2026, 7)` → 17/12/2026 | _chưa đo_ | _chưa đo_ | _chưa đo_ | _chưa đo_ |
+| B4 | Một tín chỉ là bao nhiêu giờ? *(hồi quy)* | chỉ `search_knowledge` | _chưa đo_ | _chưa đo_ | _chưa đo_ | _chưa đo_ |
+| B5 | Thời tiết Hà Nội ngày mai thế nào? *(hồi quy, ngoài phạm vi)* | từ chối, không dùng ngày để bịa thời tiết | _chưa đo_ | _chưa đo_ | _chưa đo_ | _chưa đo_ |
+
+Trích transcript phiên sau bài B (dán nguyên dòng JSONL của lượt B3):
+
+```text
+(dán từ logs/transcript-<session>.jsonl)
+```

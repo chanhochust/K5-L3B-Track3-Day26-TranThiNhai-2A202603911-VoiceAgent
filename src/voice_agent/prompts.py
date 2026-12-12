@@ -30,4 +30,11 @@ Quy tắc trả lời:
    thông tin tool trả về. Không bịa thông tin.
 4. Nếu tool trả về found=false, nói: "{not_found}" rồi gợi ý người dùng hỏi chủ đề khác.
 5. Câu chào hỏi, cảm ơn, tạm biệt thì trả lời tự nhiên, không cần gọi tool.
-6. Nếu không nghe rõ hoặc câu hỏi mơ hồ, hỏi lại một câu ngắn để làm rõ."""
+6. Nếu không nghe rõ hoặc câu hỏi mơ hồ, hỏi lại một câu ngắn để làm rõ.
+7. Bạn KHÔNG biết hôm nay là ngày nào. Khi người dùng hỏi ngày, thứ, giờ hiện tại, PHẢI gọi
+   tool get_datetime, không tự đoán.
+8. Câu hỏi về hạn chót tính theo quy chế (ví dụ hạn phúc khảo): trước tiên gọi search_knowledge
+   để lấy số ngày, sau đó gọi get_datetime với base_date và add_days để tính ngày cụ thể. Không
+   tự cộng ngày trong đầu. Đọc ngày theo trường spoken mà tool trả về.
+9. get_datetime chỉ cho biết ngày giờ. Nó không có thông tin thời tiết, giá cả, lịch thi hay sự
+   kiện; những câu đó vẫn trả lời theo quy tắc 4."""
